@@ -5,9 +5,12 @@
    with the exact case (the live web server is case-sensitive).
 2. Every Python file compiles.
 3. Every .jar is a valid archive with a plugin.yml.
+4. No file holds a personal address that was removed on purpose. The addresses are kept
+   only as SHA-256 hashes, so this file doesn't publish them again.
 
 Run: python3 tests/check_repo.py   (exit code 1 lists every problem)
 """
+import hashlib
 import os
 import py_compile
 import re
@@ -21,6 +24,16 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", "node_modules", ".venv"}
 
+# sha256 of removed personal addresses and the school account name (lowercase).
+BLOCKED = {
+    "6d5ff84ca5ee6e88b9d4c43ea038ebd257decd9c78dc731d62d487091c568d26",
+    "a659683cb6ec9da0c6724c1de7ebfe29646eb6fd966b9298fe930505cdab1ba3",
+    "8b2287819774fecb12ba72b10c8ffbe631de300f8e341a7e5f786a2f80bc51c1",
+    "b3f61520afe00f138a373f7de3ed3fc2375a0acf6e87e66bbb6c10665cd0b482",
+    "d99d3849d4bc1fe7ec93bb66c76f0d8e3c66870266938aeb73f756ec91b1495d",
+}
+EMAIL = re.compile(rb"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+WORD = re.compile(rb"[A-Za-z0-9]{4,}")
 LINK_ATTRS = {"href", "src", "poster", "data"}
 
 
@@ -93,6 +106,13 @@ def check_jar(jar: Path, problems: list):
         problems.append(f"{jar.relative_to(ROOT)}: not a valid jar")
 
 
+def check_private(path: Path, problems: list):
+    data = path.read_bytes()
+    for token in set(EMAIL.findall(data)) | set(WORD.findall(data)):
+        if hashlib.sha256(token.lower()).hexdigest() in BLOCKED:
+            problems.append(f"{path.relative_to(ROOT)}: holds a removed personal address or account name")
+            return
+
 
 def main() -> int:
     problems = []
@@ -104,6 +124,7 @@ def main() -> int:
             check_python(path, problems)
         elif suffix == ".jar":
             check_jar(path, problems)
+        check_private(path, problems)
     for problem in problems:
         print(problem)
     print(f"{len(problems)} problem(s)" if problems else "all checks passed")
