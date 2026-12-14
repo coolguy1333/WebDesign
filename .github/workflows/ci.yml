@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  pull_request:
+    # Release PRs from release-please change only these files. GitHub doesn't run workflows for PRs a
+    # workflow's GITHUB_TOKEN opened, so those runs never got a job and showed up as failed. The release
+    # commit is still tested by the push to main. (A PR is skipped only if every file it changes is listed.)
+    paths-ignore: [".release-please-manifest.json", "CHANGELOG.md", "VERSION"]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Homelab runner (CT 220 on HELP) for our own branches; PRs from forks run on GitHub's runner so
+    # outside code never runs in the homelab.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","homelab"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Local links in every HTML page exist (case-sensitive), Python compiles, jars are valid.
+      - name: Repository checks
+        run: python tests/check_repo.py
